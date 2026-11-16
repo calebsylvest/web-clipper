@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Web Clipper: allow folder access</title>
+  <link rel="stylesheet" href="src/ui.css">
+  <style>
+    body { max-width: 520px; margin: 48px auto; padding: 0 20px; font-size: 14px; }
+    .row { margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Allow Web Clipper to save to your folder</h1>
+  <p id="msg" class="muted">Loading…</p>
+  <div class="row" id="buttons" hidden>
+    <button id="allow" class="primary">Allow and save</button>
+    <button id="downloads">Save to Downloads instead</button>
+  </div>
+  <p id="status"></p>
+
+  <script src="src/storage.js"></script>
+  <script src="src/save.js"></script>
+</body>
+</html>

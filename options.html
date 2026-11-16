@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Web Clipper settings</title>
+  <link rel="stylesheet" href="src/ui.css">
+  <style>
+    body { max-width: 560px; margin: 40px auto; padding: 0 20px; font-size: 14px; }
+    section { margin-top: 28px; }
+    h2 { font-size: 15px; margin: 0 0 6px; }
+    p { margin: 6px 0; }
+    #subfolder { max-width: 260px; }
+  </style>
+</head>
+<body>
+  <h1>Web Clipper settings</h1>
+
+  <section>
+    <h2>Save folder</h2>
+    <p>Clips are written straight into this folder as Markdown files.</p>
+    <p>Current: <strong id="folder">none</strong></p>
+    <div class="row">
+      <button id="choose" class="primary">Choose folder…</button>
+      <button id="forget">Forget folder</button>
+    </div>
+    <p class="muted">Chrome shows only the folder's name, not its full path. After a browser restart Chrome may ask you to confirm access once; pick <em>Allow on every visit</em> to stop that.</p>
+    <p id="folderStatus"></p>
+  </section>
+
+  <section>
+    <h2>Fallback</h2>
+    <p>With no folder set, or if access is declined, clips go to <code>Downloads/</code> plus this subfolder:</p>
+    <div class="row">
+      <input id="subfolder" type="text" placeholder="web-clipper">
+      <button id="saveSub">Save</button>
+      <span id="subStatus" class="muted"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Keyboard shortcut</h2>
+    <p>Alt+Shift+C opens the clipper. <button id="shortcuts" class="linklike">Change it</button></p>
+  </section>
+
+  <script src="src/storage.js"></script>
+  <script src="src/options.js"></script>
+</body>
+</html>

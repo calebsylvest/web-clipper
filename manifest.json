@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Web Clipper",
+  "version": "0.1.0",
+  "description": "Save the readable content and properties of a web page as a Markdown file in a folder you choose.",
+  "minimum_chrome_version": "122",
+  "permissions": ["activeTab", "scripting", "storage", "downloads"],
+  "action": {
+    "default_title": "Clip this page",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "Clip the current page"
+    }
+  }
+}

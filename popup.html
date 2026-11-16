@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="src/ui.css">
+  <style>
+    body { width: 380px; padding: 12px 14px 14px; }
+    #meta { margin-top: 6px; font-size: 12px; }
+    #actions { margin-top: 12px; }
+    #status { margin-top: 10px; min-height: 1em; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <h1>Web Clipper</h1>
+    <span class="spacer"></span>
+    <button id="settings" class="linklike" title="Settings">Settings</button>
+  </div>
+
+  <div id="form" hidden>
+    <label for="title">Title</label>
+    <input id="title" type="text" spellcheck="true">
+    <div id="meta" class="muted"></div>
+
+    <label for="why">Why <span class="muted">(optional)</span></label>
+    <textarea id="why" placeholder="Why are you saving this?"></textarea>
+
+    <div id="actions" class="row">
+      <span id="dest" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="save" class="primary" title="Save (⌘/Ctrl + Enter)">Save</button>
+    </div>
+  </div>
+
+  <div id="status" class="muted">Reading page…</div>
+
+  <script src="vendor/turndown.js"></script>
+  <script src="vendor/turndown-plugin-gfm.js"></script>
+  <script src="src/markdown.js"></script>
+  <script src="src/storage.js"></script>
+  <script src="src/popup.js"></script>
+</body>
+</html>
