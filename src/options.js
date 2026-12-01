@@ -13,12 +13,29 @@ async function pickFolder() {
   return dir;
 }
 
-async function update(fn, focus) {
-  const list = await W.getDestinations();
-  const next = await fn(list.slice());
-  if (!next) return;
-  await W.setDestinations(next);
-  await render(focus);
+// Saves are queued so quick edits (Tab from one field to the next) can't overwrite each other.
+let queue = Promise.resolve();
+function update(fn, focus, { rerender = true } = {}) {
+  queue = queue.then(async () => {
+    const list = await W.getDestinations();
+    const next = await fn(list.slice());
+    if (!next) return;
+    await W.setDestinations(next);
+    if (rerender) await render(focus);
+  });
+  return queue;
+}
+
+// Text fields save in place: re-rendering would rebuild the row and drop whatever field
+// you've moved on to.
+const saveField = (id, patch) => update((l) => l.map((d) => (d.id === id ? { ...d, ...patch } : d)), null, { rerender: false });
+
+// Enter commits a text field (its change event saves it). This must not return false for other
+// keys: an on* handler that returns false cancels the event, which blocked all typing in 0.2.0.
+function blurOnEnter(input) {
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+  });
 }
 
 function swap(l, a, b) {
@@ -70,9 +87,10 @@ async function render(focus) {
         name.value = dest.name;
         return say("A destination needs a name.", "error");
       }
-      update((l) => l.map((d) => (d.id === dest.id ? { ...d, name: v } : d))).then(() => say(`Renamed to "${v}".`));
+      dest.name = v;
+      saveField(dest.id, { name: v }).then(() => say(`Renamed to "${v}".`));
     };
-    name.onkeydown = (e) => e.key === "Enter" && name.blur();
+    blurOnEnter(name);
 
     // "Shown as": the text on the right of the button. Empty means the folder's own name.
     const label = document.createElement("input");
@@ -82,11 +100,12 @@ async function render(focus) {
     label.placeholder = await W.folderLabel({ ...dest, label: "" });
     label.onchange = () => {
       const v = label.value.trim();
-      update((l) => l.map((d) => (d.id === dest.id ? { ...d, label: v, labelEdited: Boolean(v) } : d))).then(() =>
+      label.value = v;
+      saveField(dest.id, { label: v, labelEdited: Boolean(v) }).then(() =>
         say(v ? `"${dest.name}" button shows "${v}".` : `"${dest.name}" button shows the folder name.`)
       );
     };
-    label.onkeydown = (e) => e.key === "Enter" && label.blur();
+    blurOnEnter(label);
 
     const folder = document.createElement("div");
     folder.className = "folder";

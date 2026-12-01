@@ -90,6 +90,26 @@ async function extPage(path) {
   await p.evaluate(opfsHelpers);
   return p;
 }
+// Type like a person: click, select all, real keystrokes, Enter. (page.fill skips key events,
+// which hid the 0.2.0 bug where a keydown handler swallowed every key in Settings.)
+async function typeInto(p, sel, text) {
+  await p.click(sel);
+  await p.keyboard.press("ControlOrMeta+A");
+  await p.keyboard.type(text);
+  assert.equal(await p.inputValue(sel), text, `typed text landed in ${sel}`);
+  await p.keyboard.press("Enter");
+}
+
+// Wait until destination i has field === value in storage; on timeout, say what's stored.
+async function savedAs(i, field, value) {
+  try {
+    await opts.waitForFunction(([i, f, v]) => WebClipper.getDestinations().then((l) => l[i] && l[i][f] === v), [i, field, value], { timeout: 5000 });
+  } catch {
+    const now = await opts.evaluate(() => WebClipper.getDestinations().then((l) => l.map((d) => [d.name, d.label])));
+    throw new Error(`destination ${i + 1} ${field} never became ${JSON.stringify(value)}; stored: ${JSON.stringify(now)}`);
+  }
+}
+
 async function files(p, dir) {
   await p.evaluate(opfsHelpers);
   return p.evaluate((d) => window.__files(d), dir);
@@ -137,8 +157,7 @@ await test("settings: add, rename, reorder, delete", async () => {
   await opts.waitForFunction(() => document.querySelectorAll("#dests li").length === 3);
   assert.deepEqual((await stored(opts)).map((d) => d.name), ["Inbox", "Jobs", "Scratch"]);
 
-  await opts.fill("#dests li:nth-child(3) input.name", "Temp");
-  await opts.press("#dests li:nth-child(3) input.name", "Enter");
+  await typeInto(opts, "#dests li:nth-child(3) input.name", "Temp");
   await opts.waitForFunction(async () => (await WebClipper.getDestinations())[2].name === "Temp");
 
   await opts.click("#dests li:nth-child(3) .up");
@@ -161,6 +180,52 @@ await test("settings: add, rename, reorder, delete", async () => {
   await opts.waitForSelector("#dests li");
   assert.deepEqual(await opts.locator("#dests li input.name").evaluateAll((els) => els.map((e) => e.value)), ["Inbox", "Jobs"]);
   await opts.locator("body").screenshot({ path: join(shots, "settings.png") });
+});
+
+await test("settings: typing works in every name and Shown as field, right after Add too, and survives a reload", async () => {
+  await opts.evaluate(opfsHelpers); // the last test reloaded the page
+  await opts.evaluate(() => (window.showDirectoryPicker = async () => window.__dir(window.__next)));
+  await opts.evaluate(() => (window.__next = "typing-check"));
+  await opts.click("#add");
+  await opts.waitForFunction(() => document.querySelectorAll("#dests li").length === 3);
+  // Add focuses the new name field: type straight away, no click.
+  assert.equal(await opts.evaluate(() => document.activeElement.matches("#dests li:nth-child(3) input.name")), true);
+  await opts.keyboard.press("ControlOrMeta+A");
+  await opts.keyboard.type("Typed right away");
+  assert.equal(await opts.inputValue("#dests li:nth-child(3) input.name"), "Typed right away");
+  await opts.keyboard.press("Enter");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[2].name === "Typed right away");
+  const want = [
+    ["Inbox one", "first/label/"],
+    ["Jobs two", "second/label/"],
+    ["Third", "third/label/"],
+  ];
+  for (const [i, [name, label]] of want.entries()) {
+    await typeInto(opts, `#dests li:nth-child(${i + 1}) input.name`, name);
+    await savedAs(i, "name", name);
+    await typeInto(opts, `#dests li:nth-child(${i + 1}) input.label`, label);
+    await savedAs(i, "label", label);
+  }
+  await opts.reload();
+  await opts.evaluate(opfsHelpers);
+  await opts.evaluate(() => (window.showDirectoryPicker = async () => window.__dir(window.__next)));
+  await opts.waitForSelector("#dests li");
+  assert.deepEqual(
+    await opts.locator("#dests li").evaluateAll((lis) => lis.map((li) => [li.querySelector("input.name").value, li.querySelector("input.label").value])),
+    want
+  );
+  // Put things back for the popup tests.
+  await opts.click("#dests li:nth-child(3) .delete");
+  await opts.waitForFunction(() => document.querySelectorAll("#dests li").length === 2);
+  for (const [i, name] of ["Inbox", "Jobs"].entries()) {
+    await typeInto(opts, `#dests li:nth-child(${i + 1}) input.name`, name);
+    await savedAs(i, "name", name);
+    await opts.click(`#dests li:nth-child(${i + 1}) input.label`);
+    await opts.keyboard.press("ControlOrMeta+A");
+    await opts.keyboard.press("Backspace");
+    await opts.keyboard.press("Enter");
+    await savedAs(i, "label", "");
+  }
 });
 
 // 2. Popup against the sample article.
@@ -293,11 +358,9 @@ await test("labels: 0.2.0 destinations load unchanged, labels default to the fol
 const labels = () => opts.evaluate(() => WebClipper.getDestinations().then((l) => l.map((d) => [d.name, d.dir.name, d.label, d.labelEdited])));
 
 await test("labels: typed label shows; picking a new folder keeps a typed label", async () => {
-  await opts.fill("#dests li:nth-child(1) input.label", "library/inbox/");
-  await opts.press("#dests li:nth-child(1) input.label", "Enter");
+  await typeInto(opts, "#dests li:nth-child(1) input.label", "library/inbox/");
   await opts.waitForFunction(async () => (await WebClipper.getDestinations())[0].label === "library/inbox/");
-  await opts.fill("#dests li:nth-child(2) input.label", "job-hunt/inbox/");
-  await opts.press("#dests li:nth-child(2) input.label", "Enter");
+  await typeInto(opts, "#dests li:nth-child(2) input.label", "job-hunt/inbox/");
   await opts.waitForFunction(async () => (await WebClipper.getDestinations())[1].label === "job-hunt/inbox/");
   await opts.evaluate(() => (window.__next = "job-hunt/archive/inbox"));
   await opts.click("#dests li:nth-child(2) .choose");
@@ -321,8 +384,7 @@ await test("labels: a new folder inside another destination's folder suggests pa
   // Drop the "Garden root" helper destination and name the new one.
   await opts.click("#dests li:nth-child(3) .delete");
   await opts.waitForFunction(() => document.querySelectorAll("#dests li").length === 3);
-  await opts.fill("#dests li:nth-child(3) input.name", "Garden");
-  await opts.press("#dests li:nth-child(3) input.name", "Enter");
+  await typeInto(opts, "#dests li:nth-child(3) input.name", "Garden");
   await opts.waitForFunction(async () => (await WebClipper.getDestinations())[2].name === "Garden");
   assert.deepEqual(await labels(), [
     ["Inbox", "inbox", "library/inbox/", true],
