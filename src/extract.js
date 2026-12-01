@@ -72,6 +72,42 @@
     html = body.innerHTML;
   }
 
+  // The highlighted text, if any, as HTML. Range.cloneContents drops the ancestors the range
+  // starts inside, so a selection within a list item, quote, code block, heading or link would
+  // lose its shape; re-wrap it in shallow copies of those ancestors.
+  const selection = (() => {
+    const sel = doc.getSelection && doc.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !clean(sel.toString())) return null;
+    const KEEP = /^(A|B|STRONG|I|EM|CODE|PRE|BLOCKQUOTE|Q|UL|OL|LI|H[1-6]|TABLE|THEAD|TBODY|TR|S|DEL|SUP|SUB)$/;
+    const box = doc.createElement("div");
+    for (let i = 0; i < sel.rangeCount; i++) {
+      const range = sel.getRangeAt(i);
+      let node = doc.createElement("div");
+      node.appendChild(range.cloneContents());
+      let anc = range.commonAncestorContainer;
+      if (anc.nodeType !== 1) anc = anc.parentNode;
+      for (; anc && anc !== doc.body && anc.nodeType === 1; anc = anc.parentNode) {
+        if (!KEEP.test(anc.nodeName)) continue;
+        const wrap = anc.cloneNode(false);
+        while (node.firstChild) wrap.appendChild(node.firstChild);
+        node = doc.createElement("div");
+        node.appendChild(wrap);
+      }
+      while (node.firstChild) box.appendChild(node.firstChild);
+    }
+    box.querySelectorAll("script, style, noscript, template, iframe, svg, canvas, form, button").forEach((e) => e.remove());
+    const abs = (e, attr) => {
+      try {
+        e.setAttribute(attr, new URL(e.getAttribute(attr), doc.baseURI).href);
+      } catch (_) {
+        /* leave unparseable URLs as they are */
+      }
+    };
+    box.querySelectorAll("[href]").forEach((e) => abs(e, "href"));
+    box.querySelectorAll("img[src]").forEach((e) => abs(e, "src"));
+    return { html: box.innerHTML, text: clean(sel.toString()) };
+  })();
+
   return {
     url,
     title: clean(article?.title) || meta('meta[property="og:title"]', 'meta[name="twitter:title"]') || clean(ld.headline) || clean(doc.title) || "Untitled",
@@ -87,5 +123,6 @@
     lang: clean(article?.lang || doc.documentElement.lang),
     mode,
     html,
+    selectionHtml: selection ? selection.html : "",
   };
 })();

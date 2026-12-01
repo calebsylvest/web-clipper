@@ -60,10 +60,14 @@
     return (base || "Untitled") + ".md";
   }
 
+  const wordCount = (md) => md.split(/\s+/).filter(Boolean).length;
+
   // Field names follow the Library's raw-capture schema (library/CLAUDE.md §Frontmatter).
+  // opts.selection: clip only the highlighted text (data.selectionHtml), marked `clip: selection`.
   function buildClip(data, opts = {}) {
     const title = (opts.title || data.title || "Untitled").trim();
     const why = (opts.why || "").trim();
+    const selection = Boolean(opts.selection && data.selectionHtml);
     const fields = [
       ["title", title],
       ["url", data.url],
@@ -71,6 +75,7 @@
       ["published", data.published],
       ["captured", opts.captured || localDate()],
       ["channel", "clip"],
+      ["clip", selection ? "selection" : ""],
       ["tier", why ? "annotated" : "saved"],
       ["why", why],
       ["site", data.site],
@@ -78,12 +83,12 @@
     ];
     const yaml = fields
       .filter(([, v]) => v)
-      .map(([k, v]) => (k === "channel" || k === "tier" || /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${k}: ${v}` : `${k}: ${q(v)}`))
+      .map(([k, v]) => (k === "channel" || k === "clip" || k === "tier" || /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${k}: ${v}` : `${k}: ${q(v)}`))
       .join("\n");
-    const body = htmlToMarkdown(data.html);
+    const body = htmlToMarkdown(selection ? data.selectionHtml : data.html);
     const content = `---\n${yaml}\n---\n\n# ${title}\n\n${body}\n`;
-    return { filename: filenameFor(title), content, words: body.split(/\s+/).filter(Boolean).length };
+    return { filename: filenameFor(title), content, words: wordCount(body), selection };
   }
 
-  root.WebClipper = Object.assign(root.WebClipper || {}, { htmlToMarkdown, buildClip, filenameFor, localDate });
+  root.WebClipper = Object.assign(root.WebClipper || {}, { htmlToMarkdown, buildClip, filenameFor, localDate, wordCount });
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -6,20 +6,21 @@ const $ = (id) => document.getElementById(id);
 function done(text) {
   $("buttons").hidden = true;
   $("status").textContent = text;
-  chrome.storage.session.remove("pendingClip");
+  chrome.storage.session.remove(["pendingClip", "pendingDest"]);
   setTimeout(() => window.close(), 1500);
 }
 
 async function init() {
-  const { pendingClip: clip } = await chrome.storage.session.get("pendingClip");
-  const dir = await W.getFolder();
+  const { pendingClip: clip, pendingDest } = await chrome.storage.session.get(["pendingClip", "pendingDest"]);
   if (!clip) {
     $("msg").textContent = "Nothing waiting to be saved. You can close this tab.";
     return;
   }
+  const dest = pendingDest ? await W.getDestination(pendingDest) : null;
+  const dir = dest && dest.dir;
   $("msg").textContent = dir
-    ? `Chrome needs you to confirm access to the "${dir.name}" folder before "${clip.filename}" can be saved there.`
-    : `No folder is set. "${clip.filename}" can go to Downloads.`;
+    ? `Chrome needs you to confirm access to the "${dir.name}" folder (${dest.name}) before "${clip.filename}" can be saved there.`
+    : `That destination has no folder any more. "${clip.filename}" can go to Downloads.`;
   $("allow").hidden = !dir;
   $("buttons").hidden = false;
 
@@ -30,7 +31,7 @@ async function init() {
         return;
       }
       const name = await W.writeToFolder(dir, clip.filename, clip.content);
-      done(`Saved to ${dir.name}/${name}`);
+      done(`Saved to ${dest.name}: ${dir.name}/${name}`);
     } catch (e) {
       $("status").textContent = `Couldn't save: ${e.message}`;
     }

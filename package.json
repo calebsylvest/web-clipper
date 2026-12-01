@@ -1,12 +1,14 @@
 {
   "name": "web-clipper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Chrome extension that saves a page's readable content and properties as Markdown.",
   "scripts": {
-    "test": "node tests/run.mjs"
+    "test": "node tests/run.mjs",
+    "test:browser": "node tests/browser.mjs"
   },
   "devDependencies": {
-    "jsdom": "^26.0.0"
+    "jsdom": "^26.0.0",
+    "playwright": "1.65.1"
   }
 }

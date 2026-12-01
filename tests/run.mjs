@@ -11,8 +11,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const src = (p) => readFileSync(join(root, p), "utf8");
 
 // Page context: what chrome.scripting.executeScript injects.
-function extract(html, url) {
+// select(window) can highlight text before extraction, as a reader would.
+function extract(html, url, select) {
   const dom = new JSDOM(html, { url, runScripts: "outside-only" });
+  if (select) select(dom.window);
   dom.window.eval(src("vendor/Readability.js"));
   return dom.window.eval(src("src/extract.js"));
 }
@@ -91,6 +93,58 @@ test("non-article: keeps content, drops script and form", () => {
 test("non-article: description and site from meta", () => {
   assert.equal(landing.description, "Sync files across every device.");
   assert.equal(landing.site, "acme.example");
+});
+
+// Selection: highlight from the "Write for the stranger" heading through the quote.
+const ARTICLE_URL = "https://journal.example.com/essays/quiet-art-of-note-taking";
+const selectNodes = (first, last) => (win) => {
+  const d = win.document;
+  const r = d.createRange();
+  r.setStartBefore(first(d));
+  r.setEndAfter(last(d));
+  win.getSelection().addRange(r);
+};
+const selected = extract(
+  src("tests/fixtures/article.html"),
+  ARTICLE_URL,
+  selectNodes((d) => d.querySelector("article h2"), (d) => d.querySelector("blockquote"))
+);
+const selClip = W.buildClip(selected, { captured: "2026-11-15", selection: true });
+test("selection: page properties kept", () => {
+  assert.equal(selected.title, "The Quiet Art of Note-Taking");
+  assert.match(selClip.content, /^---\ntitle: "The Quiet Art of Note-Taking"\nurl: "https:\/\/journal\.example\.com\/essays\/quiet-art-of-note-taking"\nauthor: /);
+});
+test("selection: marked clip: selection", () => assert.match(selClip.content, /\nchannel: clip\nclip: selection\ntier: saved\n/));
+test("selection: only the highlighted part, with heading, link and quote", () => {
+  assert.match(selClip.content, /\n## Write for the stranger\n/);
+  assert.match(selClip.content, /\[see our piece on linking notes\]\(https:\/\/journal\.example\.com\/essays\/linking-notes\)/);
+  assert.match(selClip.content, /\n> The palest ink is better than the best memory\./);
+  assert.doesNotMatch(selClip.content, /Most notes are written|A small comparison|Keep notes short/);
+  assert.ok(selClip.words < 70, `${selClip.words} words`);
+});
+test("selection: whole-page clip of the same page is unchanged", () => {
+  const whole = W.buildClip(selected, { captured: "2026-11-15" });
+  assert.equal(whole.content, clip.content);
+  assert.doesNotMatch(whole.content, /\nclip:/);
+});
+test("selection: inside list items keeps the list", () => {
+  const s = extract(src("tests/fixtures/article.html"), ARTICLE_URL, selectNodes((d) => d.querySelectorAll("article li")[1], (d) => d.querySelectorAll("article li")[2]));
+  const md = W.buildClip(s, { selection: true }).content.split("\n---\n\n")[1];
+  assert.match(md, /\n- Link them \*generously\*\.\n- Review them \*\*weekly\*\*\.\n$/);
+});
+test("selection: inside a code block keeps the fence", () => {
+  const s = extract(src("tests/fixtures/article.html"), ARTICLE_URL, (win) => {
+    const t = win.document.querySelector("pre code").firstChild;
+    const r = win.document.createRange();
+    r.setStart(t, 0);
+    r.setEnd(t, 18);
+    win.getSelection().addRange(r);
+  });
+  assert.match(W.buildClip(s, { selection: true }).content, /```(markdown)?\n## Idea\n## Source\n```/);
+});
+test("selection: none means whole page, no marker", () => {
+  assert.equal(article.selectionHtml, "");
+  assert.equal(W.buildClip(article, { captured: "2026-11-15", selection: true }).content, clip.content);
 });
 
 test("filename: Library-safe", () => {

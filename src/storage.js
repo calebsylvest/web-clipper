@@ -1,11 +1,14 @@
-// Folder access and saving. The chosen folder's FileSystemDirectoryHandle lives in IndexedDB
-// (handles can't go in chrome.storage). Chrome only lets extensions write outside Downloads
-// through this File System Access handle.
+// Destinations and saving. Each destination is { id, name, dir }, where dir is a
+// FileSystemDirectoryHandle or null (null saves to Downloads/<subfolder>/). The list lives in
+// IndexedDB because handles can't go in chrome.storage. Chrome only lets extensions write
+// outside Downloads through a File System Access handle.
 (function (root) {
   const DB = "web-clipper";
   const STORE = "handles";
-  const KEY = "folder";
+  const LEGACY_KEY = "folder"; // the single save folder from 0.1.0
+  const DEST_KEY = "destinations";
   const DEFAULT_SUBFOLDER = "web-clipper";
+  const DEFAULT_NAME = "Inbox";
 
   function idb(mode, fn) {
     return new Promise((resolve, reject) => {
@@ -15,15 +18,39 @@
       open.onsuccess = () => {
         const tx = open.result.transaction(STORE, mode);
         const req = fn(tx.objectStore(STORE));
-        tx.oncomplete = () => resolve(req && req.result);
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve(req && req.result);
+        };
         tx.onerror = () => reject(tx.error);
       };
     });
   }
 
-  const getFolder = () => idb("readonly", (s) => s.get(KEY));
-  const setFolder = (handle) => idb("readwrite", (s) => s.put(handle, KEY));
-  const clearFolder = () => idb("readwrite", (s) => s.delete(KEY));
+  const newId = () => Math.random().toString(36).slice(2, 10);
+
+  // The list, migrating the 0.1.0 single folder into a first destination named "Inbox".
+  // The legacy key is left in place (unused) so going back to 0.1.0 still finds its folder.
+  async function getDestinations() {
+    let list = await idb("readonly", (s) => s.get(DEST_KEY));
+    if (Array.isArray(list) && list.length) return list;
+    const legacy = await idb("readonly", (s) => s.get(LEGACY_KEY));
+    list = [{ id: newId(), name: DEFAULT_NAME, dir: legacy || null }];
+    await setDestinations(list);
+    return list;
+  }
+
+  async function setDestinations(list) {
+    if (!Array.isArray(list) || !list.length) throw new Error("Keep at least one destination.");
+    const clean = list.map((d) => ({ id: d.id || newId(), name: String(d.name || "").trim() || "Untitled", dir: d.dir || null }));
+    await idb("readwrite", (s) => s.put(clean, DEST_KEY));
+    return clean;
+  }
+
+  async function getDestination(id) {
+    const list = await getDestinations();
+    return list.find((d) => d.id === id) || null;
+  }
 
   async function folderPermission(handle, request = false) {
     const opts = { mode: "readwrite" };
@@ -59,7 +86,14 @@
     return String(downloadSubfolder || "").replace(/^[\/\\.]+|[\/\\]+$/g, "").trim();
   }
 
-  // Fallback when no folder is set or access lapsed: ~/Downloads/<subfolder>/.
+  // What a destination's button shows on the right: "inbox/" or "Downloads/web-clipper/".
+  async function folderLabel(dest) {
+    if (dest && dest.dir) return `${dest.dir.name}/`;
+    const sub = await getSubfolder();
+    return `Downloads/${sub ? sub + "/" : ""}`;
+  }
+
+  // Fallback when a destination has no folder or access lapsed: ~/Downloads/<subfolder>/.
   async function saveToDownloads(filename, content) {
     const sub = await getSubfolder();
     const url = "data:text/markdown;charset=utf-8," + encodeURIComponent(content);
@@ -73,13 +107,15 @@
   }
 
   root.WebClipper = Object.assign(root.WebClipper || {}, {
-    getFolder,
-    setFolder,
-    clearFolder,
+    getDestinations,
+    setDestinations,
+    getDestination,
+    folderLabel,
     folderPermission,
     writeToFolder,
     saveToDownloads,
     getSubfolder,
+    newId,
     DEFAULT_SUBFOLDER,
   });
 })(globalThis);

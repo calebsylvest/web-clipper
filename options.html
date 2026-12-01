@@ -5,31 +5,43 @@
   <title>Web Clipper settings</title>
   <link rel="stylesheet" href="src/ui.css">
   <style>
-    body { max-width: 560px; margin: 40px auto; padding: 0 20px; font-size: 14px; }
+    body { max-width: 640px; margin: 40px auto; padding: 0 20px; font-size: 14px; }
     section { margin-top: 28px; }
     h2 { font-size: 15px; margin: 0 0 6px; }
     p { margin: 6px 0; }
     #subfolder { max-width: 260px; }
+    #dests { list-style: none; margin: 12px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    #dests li {
+      display: grid; grid-template-columns: 22px minmax(0, 0.8fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center;
+      padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    }
+    #dests .num { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+    #dests .folder { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    #dests .folder code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #dests .tools { display: flex; gap: 4px; }
+    #dests .tools button { padding: 4px 8px; }
+    #dests button.choose { padding: 4px 8px; white-space: nowrap; }
+    @media (max-width: 560px) {
+      #dests li { grid-template-columns: 22px 1fr; }
+      #dests .folder, #dests .tools { grid-column: 2; }
+    }
   </style>
 </head>
 <body>
   <h1>Web Clipper settings</h1>
 
   <section>
-    <h2>Save folder</h2>
-    <p>Clips are written straight into this folder as Markdown files.</p>
-    <p>Current: <strong id="folder">none</strong></p>
-    <div class="row">
-      <button id="choose" class="primary">Choose folder…</button>
-      <button id="forget">Forget folder</button>
-    </div>
-    <p class="muted">Chrome shows only the folder's name, not its full path. After a browser restart Chrome may ask you to confirm access once; pick <em>Allow on every visit</em> to stop that.</p>
-    <p id="folderStatus"></p>
+    <h2>Save to</h2>
+    <p>Each destination gets its own button in the popup, in this order. Press <kbd>1</kbd>–<kbd>9</kbd> in the popup to save to one without the mouse.</p>
+    <ol id="dests"></ol>
+    <button id="add" class="primary">Add destination…</button>
+    <p class="muted">Chrome shows only a folder's name, not its full path. After a browser restart Chrome may ask you to confirm access once; pick <em>Allow on every visit</em> to stop that.</p>
+    <p id="destStatus" role="status"></p>
   </section>
 
   <section>
     <h2>Fallback</h2>
-    <p>With no folder set, or if access is declined, clips go to <code>Downloads/</code> plus this subfolder:</p>
+    <p>A destination with no folder, or one whose access is declined, saves to <code>Downloads/</code> plus this subfolder:</p>
     <div class="row">
       <input id="subfolder" type="text" placeholder="web-clipper">
       <button id="saveSub">Save</button>
@@ -40,6 +52,11 @@
   <section>
     <h2>Keyboard shortcut</h2>
     <p>Alt+Shift+C opens the clipper. <button id="shortcuts" class="linklike">Change it</button></p>
+  </section>
+
+  <section>
+    <h2>Clip a selection</h2>
+    <p>Highlight text on a page before opening the clipper, or right-click it and pick <em>Clip selection</em>, to save only that part. The page's title, URL and details are kept, and the file is marked <code>clip: selection</code>.</p>
   </section>
 
   <script src="src/storage.js"></script>
