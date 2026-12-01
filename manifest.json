@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Web Clipper",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Save the readable content and properties of a web page, or just the text you highlight, as a Markdown file in folders you choose.",
   "minimum_chrome_version": "122",
   "permissions": ["activeTab", "scripting", "storage", "downloads", "contextMenus"],

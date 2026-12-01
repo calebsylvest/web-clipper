@@ -42,7 +42,15 @@
 
   async function setDestinations(list) {
     if (!Array.isArray(list) || !list.length) throw new Error("Keep at least one destination.");
-    const clean = list.map((d) => ({ id: d.id || newId(), name: String(d.name || "").trim() || "Untitled", dir: d.dir || null }));
+    // label: the "Shown as" text on the button's right ("" = the folder's own name).
+    // labelEdited: he typed it, so picking a new folder keeps it. Both are absent on 0.2.0 data.
+    const clean = list.map((d) => ({
+      id: d.id || newId(),
+      name: String(d.name || "").trim() || "Untitled",
+      dir: d.dir || null,
+      label: String(d.label || "").trim(),
+      labelEdited: Boolean(d.labelEdited && String(d.label || "").trim()),
+    }));
     await idb("readwrite", (s) => s.put(clean, DEST_KEY));
     return clean;
   }
@@ -86,8 +94,10 @@
     return String(downloadSubfolder || "").replace(/^[\/\\.]+|[\/\\]+$/g, "").trim();
   }
 
-  // What a destination's button shows on the right: "inbox/" or "Downloads/web-clipper/".
+  // What a destination's button shows on the right: its "Shown as" label, else "inbox/" or
+  // "Downloads/web-clipper/".
   async function folderLabel(dest) {
+    if (dest && dest.label) return dest.label;
     if (dest && dest.dir) return `${dest.dir.name}/`;
     const sub = await getSubfolder();
     return `Downloads/${sub ? sub + "/" : ""}`;
@@ -106,7 +116,24 @@
     return sub ? `Downloads/${sub}/${filename}` : `Downloads/${filename}`;
   }
 
+  // A suggested "Shown as" label for a newly picked folder. Handles don't expose their parent,
+  // but if another destination's folder contains this one, its name gives the start of the path
+  // ("library/inbox/"). Otherwise just the folder's name.
+  async function suggestLabel(dir, others = []) {
+    for (const o of others) {
+      if (!o || !o.dir || typeof o.dir.resolve !== "function") continue;
+      try {
+        const parts = await o.dir.resolve(dir);
+        if (parts && parts.length) return `${o.dir.name}/${parts.join("/")}/`;
+      } catch (_) {
+        /* different or revoked handles: no relation */
+      }
+    }
+    return `${dir.name}/`;
+  }
+
   root.WebClipper = Object.assign(root.WebClipper || {}, {
+    suggestLabel,
     getDestinations,
     setDestinations,
     getDestination,

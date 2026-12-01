@@ -15,7 +15,7 @@ async function pickFolder() {
 
 async function update(fn, focus) {
   const list = await W.getDestinations();
-  const next = fn(list.slice());
+  const next = await fn(list.slice());
   if (!next) return;
   await W.setDestinations(next);
   await render(focus);
@@ -49,11 +49,21 @@ async function render(focus) {
     num.className = "num";
     num.textContent = i + 1;
 
+    const field = (cls, text, input) => {
+      const wrap = document.createElement("label");
+      wrap.className = `field ${cls}`;
+      const span = document.createElement("span");
+      span.className = "caption";
+      span.textContent = text;
+      wrap.append(span, input);
+      return wrap;
+    };
+
     const name = document.createElement("input");
     name.type = "text";
     name.className = "name";
     name.value = dest.name;
-    name.setAttribute("aria-label", `Name of destination ${i + 1}`);
+    name.placeholder = "e.g. Inbox";
     name.onchange = () => {
       const v = name.value.trim();
       if (!v) {
@@ -64,18 +74,43 @@ async function render(focus) {
     };
     name.onkeydown = (e) => e.key === "Enter" && name.blur();
 
+    // "Shown as": the text on the right of the button. Empty means the folder's own name.
+    const label = document.createElement("input");
+    label.type = "text";
+    label.className = "label";
+    label.value = dest.label || "";
+    label.placeholder = await W.folderLabel({ ...dest, label: "" });
+    label.onchange = () => {
+      const v = label.value.trim();
+      update((l) => l.map((d) => (d.id === dest.id ? { ...d, label: v, labelEdited: Boolean(v) } : d))).then(() =>
+        say(v ? `"${dest.name}" button shows "${v}".` : `"${dest.name}" button shows the folder name.`)
+      );
+    };
+    label.onkeydown = (e) => e.key === "Enter" && label.blur();
+
     const folder = document.createElement("div");
     folder.className = "folder";
+    const caption = document.createElement("span");
+    caption.className = "caption";
+    caption.textContent = "Folder";
     const code = document.createElement("code");
     code.className = "path";
-    code.textContent = await W.folderLabel(dest);
+    code.textContent = dest.dir ? `${dest.dir.name}/` : await W.folderLabel({ dir: null });
     code.title = dest.dir ? "Chrome shows the folder's name only" : "No folder chosen: saves to Downloads";
     folder.append(
+      caption,
       code,
       button(dest.dir ? "Change…" : "Choose folder…", `Choose the folder for ${dest.name}`, async () => {
         try {
           const dir = await pickFolder();
-          await update((l) => l.map((d) => (d.id === dest.id ? { ...d, dir } : d)));
+          await update(async (l) => {
+            const others = l.filter((d) => d.id !== dest.id);
+            const cur = l.find((d) => d.id === dest.id);
+            const suggested = await W.suggestLabel(dir, others);
+            const keep = cur.labelEdited && cur.label;
+            const next = keep ? cur.label : suggested === `${dir.name}/` ? "" : suggested;
+            return l.map((d) => (d.id === dest.id ? { ...d, dir, label: next, labelEdited: Boolean(keep) } : d));
+          });
           say(`"${dest.name}" saves to "${dir.name}".`);
         } catch (e) {
           if (e.name !== "AbortError") say(`Couldn't use that folder: ${e.message}`, "error");
@@ -102,7 +137,7 @@ async function render(focus) {
     if (del.disabled) del.title = "Keep at least one destination";
     tools.append(up, down, del);
 
-    li.append(num, name, folder, tools);
+    li.append(num, field("f-name", "Button name", name), field("f-label", "Shown as", label), tools, folder);
     ol.appendChild(li);
   }
 
@@ -120,8 +155,14 @@ $("add").onclick = async () => {
     const dir = await pickFolder();
     const name = dir.name.charAt(0).toUpperCase() + dir.name.slice(1);
     const id = W.newId();
-    await update((l) => [...l, { id, name, dir }], { id, sel: "input" });
-    say(`Added "${name}". Rename it if you like.`);
+    await update(
+      async (l) => {
+        const suggested = await W.suggestLabel(dir, l);
+        return [...l, { id, name, dir, label: suggested === `${dir.name}/` ? "" : suggested }];
+      },
+      { id, sel: "input.name" }
+    );
+    say(`Added "${name}". Set its button name and what it's shown as if you like.`);
   } catch (e) {
     if (e.name !== "AbortError") say(`Couldn't use that folder: ${e.message}`, "error");
   }

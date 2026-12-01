@@ -23,7 +23,9 @@ Files are named after the title with characters like `? $ , @ /` removed. An exi
 
 ### Destinations
 
-Settings → **Save to** lists the destinations: each has a name and a folder. Rename one in place, **Change…** its folder, reorder with ↑ ↓, or **Delete** it (the folder and its files are untouched). There's always at least one. Upgrading from 0.1.0 turns the old single save folder into the first destination, named **Inbox**.
+Settings → **Save to** lists the destinations: each has a **Button name** (left side of its button), a **Shown as** label (right side) and a folder. Edit either text in place, **Change…** the folder, reorder with ↑ ↓, or **Delete** it (the folder and its files are untouched). There's always at least one. Upgrading from 0.1.0 turns the old single save folder into the first destination, named **Inbox**; destinations made in 0.2.0 carry over as they are.
+
+**Shown as** is for telling apart folders with the same name, e.g. several projects' `inbox` folders as `library/inbox/`, `job-hunt/inbox/`. Left empty, it shows the folder's name. When you pick a folder inside another destination's folder, it's suggested as `parent/folder/`; Chrome doesn't reveal parents otherwise. A label you typed is kept when you change the folder.
 
 ### Clip only a selection
 
@@ -31,7 +33,7 @@ Highlight text on the page, then open the clipper (or right-click the highlight 
 
 ### Saving outside Downloads
 
-Chrome only lets extensions write outside `~/Downloads` through a folder you grant access to, so folders are chosen in Settings rather than typed as paths. Chrome shows a folder's name, not its full path, so a button shows `inbox/`, not `library/inbox/`. After a browser restart it may ask you to confirm access once: the clip opens in a tab with an **Allow and save** button. Picking **Allow on every visit** in Chrome's prompt stops that.
+Chrome only lets extensions write outside `~/Downloads` through a folder you grant access to, so folders are chosen in Settings rather than typed as paths. Chrome shows a folder's name, not its full path, so a button shows `inbox/` unless you set its **Shown as** label. After a browser restart it may ask you to confirm access once: the clip opens in a tab with an **Allow and save** button. Picking **Allow on every visit** in Chrome's prompt stops that.
 
 A destination with no folder, or one whose access is declined, saves to `~/Downloads/web-clipper/` (the subfolder is configurable).
 

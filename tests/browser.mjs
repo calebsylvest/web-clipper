@@ -72,7 +72,11 @@ async function test(name, fn) {
 
 // Helpers that run inside an extension page.
 const opfsHelpers = `
-  window.__dir = async (name) => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+  window.__dir = async (path) => {
+    let d = await navigator.storage.getDirectory();
+    for (const part of path.split("/")) d = await d.getDirectoryHandle(part, { create: true });
+    return d;
+  };
   window.__files = async (name) => {
     const d = await window.__dir(name);
     const out = {};
@@ -243,6 +247,100 @@ await test("popup: buttons are reachable by Tab and work with Enter", async () =
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => /Saved to Jobs/.test(document.querySelector("#status").textContent));
   assert.ok((await files(opts, "jobs"))["The Quiet Art of Note-Taking 2.md"]);
+});
+
+// 3. "Shown as" labels: three destinations whose folders are all named "inbox".
+await test("labels: 0.2.0 destinations load unchanged, labels default to the folder name", async () => {
+  await opts.evaluate(opfsHelpers);
+  await opts.evaluate(async () => {
+    // Exactly what 0.2.0 stored: { id, name, dir }, no label fields.
+    const list = [
+      { id: "a1", name: "Inbox", dir: await window.__dir("library/inbox") },
+      { id: "b2", name: "Jobs", dir: await window.__dir("job-hunt/inbox") },
+      { id: "c3", name: "Garden root", dir: await window.__dir("garden") },
+    ];
+    await new Promise((res, rej) => {
+      const open = indexedDB.open("web-clipper", 1);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("handles", "readwrite");
+        tx.objectStore("handles").put(list, "destinations");
+        tx.oncomplete = () => (open.result.close(), res());
+        tx.onerror = () => rej(tx.error);
+      };
+    });
+  });
+  await opts.reload();
+  await opts.evaluate(opfsHelpers);
+  await opts.evaluate(() => (window.showDirectoryPicker = async () => window.__dir(window.__next)));
+  await opts.waitForSelector("#dests li");
+  assert.deepEqual(await stored(opts), [
+    { name: "Inbox", dir: "inbox" },
+    { name: "Jobs", dir: "inbox" },
+    { name: "Garden root", dir: "garden" },
+  ]);
+  assert.deepEqual(await opts.locator("#dests input.label").evaluateAll((els) => els.map((e) => [e.value, e.placeholder])), [
+    ["", "inbox/"],
+    ["", "inbox/"],
+    ["", "garden/"],
+  ]);
+  assert.deepEqual(await opts.evaluate(() => WebClipper.getDestinations().then((l) => Promise.all(l.map(WebClipper.folderLabel)))), [
+    "inbox/",
+    "inbox/",
+    "garden/",
+  ]);
+});
+
+const labels = () => opts.evaluate(() => WebClipper.getDestinations().then((l) => l.map((d) => [d.name, d.dir.name, d.label, d.labelEdited])));
+
+await test("labels: typed label shows; picking a new folder keeps a typed label", async () => {
+  await opts.fill("#dests li:nth-child(1) input.label", "library/inbox/");
+  await opts.press("#dests li:nth-child(1) input.label", "Enter");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[0].label === "library/inbox/");
+  await opts.fill("#dests li:nth-child(2) input.label", "job-hunt/inbox/");
+  await opts.press("#dests li:nth-child(2) input.label", "Enter");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[1].label === "job-hunt/inbox/");
+  await opts.evaluate(() => (window.__next = "job-hunt/archive/inbox"));
+  await opts.click("#dests li:nth-child(2) .choose");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[1].dir.name === "inbox" && document.querySelector("#destStatus").textContent.includes("saves to"));
+  assert.deepEqual((await labels())[1], ["Jobs", "inbox", "job-hunt/inbox/", true]);
+  assert.equal(await opts.inputValue("#dests li:nth-child(2) input.label"), "job-hunt/inbox/");
+});
+
+await test("labels: a new folder inside another destination's folder suggests parent/folder/", async () => {
+  await opts.evaluate(() => (window.__next = "garden/inbox"));
+  await opts.click("#add");
+  await opts.waitForFunction(() => document.querySelectorAll("#dests li").length === 4);
+  assert.deepEqual((await labels())[3], ["Inbox", "inbox", "garden/inbox/", false]);
+  // Untyped suggestion follows the folder when it changes; with no known parent it falls back to the name.
+  await opts.evaluate(() => (window.__next = "elsewhere/inbox"));
+  await opts.click("#dests li:nth-child(4) .choose");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[3].label === "");
+  await opts.evaluate(() => (window.__next = "garden/inbox"));
+  await opts.click("#dests li:nth-child(4) .choose");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[3].label === "garden/inbox/");
+  // Drop the "Garden root" helper destination and name the new one.
+  await opts.click("#dests li:nth-child(3) .delete");
+  await opts.waitForFunction(() => document.querySelectorAll("#dests li").length === 3);
+  await opts.fill("#dests li:nth-child(3) input.name", "Garden");
+  await opts.press("#dests li:nth-child(3) input.name", "Enter");
+  await opts.waitForFunction(async () => (await WebClipper.getDestinations())[2].name === "Garden");
+  assert.deepEqual(await labels(), [
+    ["Inbox", "inbox", "library/inbox/", true],
+    ["Jobs", "inbox", "job-hunt/inbox/", true],
+    ["Garden", "inbox", "garden/inbox/", false],
+  ]);
+  await opts.locator("body").screenshot({ path: join(shots, "settings-labels.png") });
+});
+
+await test("labels: popup shows each label, and each button saves to its own inbox", async () => {
+  const p = await openPopup();
+  assert.deepEqual(await p.locator("button.dest .name").allTextContents(), ["Inbox", "Jobs", "Garden"]);
+  assert.deepEqual(await p.locator("button.dest .folder").allTextContents(), ["library/inbox/", "job-hunt/inbox/", "garden/inbox/"]);
+  await p.locator("body").screenshot({ path: join(shots, "popup-labels.png") });
+  await p.click("button.dest >> nth=2");
+  await p.waitForFunction(() => /Saved to Garden/.test(document.querySelector("#status").textContent));
+  assert.deepEqual(Object.keys(await files(opts, "garden/inbox")), ["The Quiet Art of Note-Taking.md"]);
+  assert.deepEqual(await files(opts, "library/inbox"), {});
 });
 
 await test("background: service worker running with the context menu API", async () => {

@@ -12,18 +12,21 @@
     #subfolder { max-width: 260px; }
     #dests { list-style: none; margin: 12px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     #dests li {
-      display: grid; grid-template-columns: 22px minmax(0, 0.8fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center;
-      padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+      display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px 10px; align-items: end;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
     }
-    #dests .num { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-    #dests .folder { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    #dests .num { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; padding-bottom: 7px; }
+    #dests .field { display: block; margin: 0; font-weight: 400; min-width: 0; }
+    #dests .caption { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+    #dests .folder { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    #dests .folder .caption { display: inline; margin: 0; }
     #dests .folder code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #dests .tools { display: flex; gap: 4px; }
     #dests .tools button { padding: 4px 8px; }
-    #dests button.choose { padding: 4px 8px; white-space: nowrap; }
+    #dests button.choose { padding: 3px 8px; white-space: nowrap; }
     @media (max-width: 560px) {
       #dests li { grid-template-columns: 22px 1fr; }
-      #dests .folder, #dests .tools { grid-column: 2; }
+      #dests .field, #dests .folder, #dests .tools { grid-column: 2; }
     }
   </style>
 </head>
@@ -32,7 +35,7 @@
 
   <section>
     <h2>Save to</h2>
-    <p>Each destination gets its own button in the popup, in this order. Press <kbd>1</kbd>–<kbd>9</kbd> in the popup to save to one without the mouse.</p>
+    <p>Each destination gets its own button in the popup, in this order. Both texts on the button are yours to set: the <strong>Button name</strong> on the left, and what it's <strong>Shown as</strong> on the right (e.g. <code>library/inbox/</code>, handy when several folders are all called <code>inbox</code>). Leave <em>Shown as</em> empty to show the folder's name. Press <kbd>1</kbd>–<kbd>9</kbd> in the popup to save to one without the mouse.</p>
     <ol id="dests"></ol>
     <button id="add" class="primary">Add destination…</button>
     <p class="muted">Chrome shows only a folder's name, not its full path. After a browser restart Chrome may ask you to confirm access once; pick <em>Allow on every visit</em> to stop that.</p>
